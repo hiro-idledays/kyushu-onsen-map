@@ -1,0 +1,15 @@
+# Netlify 設定・状態ファイル
+.netlify/
+
+# 個人メモ・調査レポート・引き継ぎメモ
+*.md
+
+# ローカル管理用データ（Googleマイマップ用CSV等）
+*.csv
+
+# OS・エディタ一時ファイル
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
