@@ -69,7 +69,7 @@
     box-shadow: 0 2px 12px rgba(0,0,0,0.18);
   }
   .header-inner {
-    max-width: 1240px;
+    max-width: 100%;
     margin: 0 auto;
     display: flex;
     flex-wrap: wrap;
@@ -126,7 +126,7 @@
   .btn-ghost:hover { background: rgba(255,255,255,0.22); }
 
   main {
-    max-width: 1240px;
+    max-width: 100%;
     margin: 0 auto;
     padding: 14px 16px 36px;
   }
@@ -360,7 +360,7 @@
     background: #eef1f4;
   }
   body.view-map #map {
-    height: calc(100vh - 230px);
+    height: calc(100vh - 190px);
     min-height: 440px;
   }
   body.view-list .map-panel {
@@ -499,22 +499,21 @@
   @media (min-width: 980px) {
     body.view-both .content-layout {
       display: grid;
-      grid-template-columns: minmax(420px, 49%) 1fr;
+      grid-template-columns: minmax(420px, 50%) 1fr;
       gap: 16px;
       align-items: start;
     }
     body.view-both .map-panel {
       position: sticky;
-      top: 78px;
+      top: 76px;
       margin-bottom: 0;
     }
     body.view-both #map {
-      height: calc(100vh - 210px);
-      min-height: 480px;
-      max-height: 700px;
+      height: calc(100vh - 180px);
+      min-height: 460px;
     }
     body.view-both .grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     }
   }
   .card-title {
@@ -696,7 +695,7 @@
   }
   .toast {
     position: fixed;
-    bottom: 58px;
+    bottom: 66px;
     left: 50%;
     transform: translateX(-50%);
     background: #2b211c;
@@ -748,7 +747,7 @@
       gap: 4px;
       position: fixed;
       right: 14px;
-      bottom: 58px;
+      bottom: 66px;
       z-index: 44;
       background: #2b211c;
       color: #fff;
@@ -775,7 +774,7 @@
   }
 
   @media (max-width: 640px) {
-    body { padding-bottom: 58px; }
+    body { padding-bottom: 64px; }
     .notice-banner { font-size: 0.74rem; padding: 7px 10px; }
     header { position: static; }
     #map { height: 340px; }
@@ -866,14 +865,13 @@
         <div class="style-switch" role="group" aria-label="地図のスタイル">
           <button class="style-btn active" data-style="bright">淡色</button>
           <button class="style-btn" data-style="positron">シンプル</button>
-          <button class="style-btn" data-style="gsi">地理院</button>
         </div>
         <button class="btn-loc" id="btnLocate">現在地周辺を見る</button>
       </div>
       <div id="map"></div>
       <div class="map-footer">
         <span>※ 太枠ピンは源泉かけ流し、グレーは休業中。カードやピンをクリックすると連動します。</span>
-        <span>地図：OpenFreeMap / OpenStreetMap / 国土地理院</span>
+        <span>地図：OpenFreeMap / OpenStreetMap</span>
       </div>
     </section>
 
@@ -941,20 +939,7 @@ const STORAGE_VISITED = "kyushu_onsen_visited_v1";
 
 const MAP_STYLES = {
   bright: "https://tiles.openfreemap.org/styles/bright",
-  positron: "https://tiles.openfreemap.org/styles/positron",
-  gsi: {
-    version: 8,
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-    sources: {
-      gsi_pale: {
-        type: "raster",
-        tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
-        tileSize: 256,
-        attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>'
-      }
-    },
-    layers: [{ id: "gsi-pale-layer", type: "raster", source: "gsi_pale" }]
-  }
+  positron: "https://tiles.openfreemap.org/styles/positron"
 };
 
 let state = {
@@ -974,7 +959,8 @@ let state = {
 };
 
 let map = null;
-let mapStyleReady = false;
+let mapReady = false;
+let shouldReopenPopup = false;
 let hasFittedOnce = false;
 let activePopup = null;
 let userLocMarker = null;
@@ -1017,7 +1003,7 @@ function localizeMapLabels(mapInstance) {
 }
 
 function applySelectedFeatureState(nextItemId) {
-  if (!map || !mapStyleReady || !map.getSource("onsen")) {
+  if (!map || !mapReady || !map.getSource("onsen")) {
     selectedItemId = nextItemId;
     return;
   }
@@ -1074,16 +1060,17 @@ function buildPopupHtml(item) {
 
 function openItemPopup(item) {
   if (!map || !hasMapLibre || item.lat == null || item.lng == null) return;
-  if (activePopup) {
-    activePopup.remove();
-    activePopup = null;
-  }
-  activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: false })
+  const prev = activePopup;
+  activePopup = null;
+  if (prev) prev.remove();
+  const popup = new maplibregl.Popup({ offset: 14, closeOnClick: false })
     .setLngLat([item.lng, item.lat])
     .setHTML(buildPopupHtml(item))
     .addTo(map);
-  activePopup.on("close", () => {
-    if (selectedItemId === String(item.id)) {
+  activePopup = popup;
+  popup.on("close", () => {
+    if (activePopup === popup && selectedItemId === String(item.id)) {
+      activePopup = null;
       applySelectedFeatureState(null);
       highlightCardDom(null, false);
     }
@@ -1119,7 +1106,7 @@ function selectOnsen(itemId, options = {}) {
 }
 
 function fitPoints(pts, instant = false) {
-  if (!map || !mapStyleReady || !pts || pts.length === 0) return;
+  if (!map || !mapReady || !pts || pts.length === 0) return;
   if (pts.length === 1) {
     map.flyTo({ center: pts[0], zoom: 14, duration: instant ? 0 : 350 });
     return;
@@ -1141,71 +1128,77 @@ function renderUserLocMarker() {
 }
 
 function ensureOnsenLayers() {
-  if (!map || !mapStyleReady) return;
+  if (!map || !mapReady) return;
   const geojson = pendingGeoJson || { type: "FeatureCollection", features: [] };
-  if (map.getSource("onsen")) {
-    map.getSource("onsen").setData(geojson);
-  } else {
-    map.addSource("onsen", {
-      type: "geojson",
-      data: geojson
-    });
-    map.addLayer({
-      id: "onsen-circles",
-      type: "circle",
-      source: "onsen",
-      paint: {
-        "circle-radius": [
-          "case",
-          ["boolean", ["feature-state", "selected"], false], 11,
-          ["get", "kakenagashi"], 8.5,
-          6.8
-        ],
-        "circle-color": [
-          "case",
-          ["boolean", ["feature-state", "selected"], false], "#d93829",
-          ["get", "color"]
-        ],
-        "circle-stroke-color": [
-          "case",
-          ["boolean", ["feature-state", "selected"], false], "#ffffff",
-          ["get", "kakenagashi"], "#2b211c",
-          "#ffffff"
-        ],
-        "circle-stroke-width": [
-          "case",
-          ["boolean", ["feature-state", "selected"], false], 3.2,
-          ["get", "kakenagashi"], 2.3,
-          1.8
-        ],
-        "circle-opacity": 0.94
-      }
-    });
-    map.addLayer({
-      id: "onsen-labels",
-      type: "symbol",
-      source: "onsen",
-      layout: {
-        "text-field": ["get", "shortName"],
-        "text-font": ["Noto Sans Bold"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 10.5, 11, 11.5, 14, 13],
-        "text-anchor": "top",
-        "text-offset": [0, 0.72],
-        "text-max-width": 9,
-        "text-allow-overlap": false,
-        "text-optional": true,
-        "symbol-sort-key": ["case", ["get", "kakenagashi"], 0, 1]
-      },
-      paint: {
-        "text-color": [
-          "case",
-          ["boolean", ["feature-state", "selected"], false], "#b02a1e",
-          "#261e1a"
-        ],
-        "text-halo-color": "rgba(255, 255, 255, 0.96)",
-        "text-halo-width": 1.8
-      }
-    });
+  try {
+    if (map.getSource("onsen")) {
+      map.getSource("onsen").setData(geojson);
+    } else {
+      map.addSource("onsen", {
+        type: "geojson",
+        data: geojson
+      });
+    }
+    if (!map.getLayer("onsen-circles")) {
+      map.addLayer({
+        id: "onsen-circles",
+        type: "circle",
+        source: "onsen",
+        paint: {
+          "circle-radius": [
+            "interpolate", ["linear"], ["zoom"],
+            8,  ["case", ["boolean", ["feature-state", "selected"], false], 10.5, ["get", "kakenagashi"], 5.2, 4.2],
+            10, ["case", ["boolean", ["feature-state", "selected"], false], 10.5, ["get", "kakenagashi"], 6.0, 4.8],
+            13, ["case", ["boolean", ["feature-state", "selected"], false], 10.5, ["get", "kakenagashi"], 7.6, 6.4],
+            16, ["case", ["boolean", ["feature-state", "selected"], false], 10.5, ["get", "kakenagashi"], 9.2, 8.0]
+          ],
+          "circle-color": ["get", "color"],
+          "circle-stroke-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false], "#e52521",
+            ["get", "kakenagashi"], "#2b211c",
+            "#ffffff"
+          ],
+          "circle-stroke-width": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false], 3.5,
+            ["get", "kakenagashi"], 2.3,
+            1.8
+          ],
+          "circle-opacity": 0.94
+        }
+      });
+    }
+    if (!map.getLayer("onsen-labels")) {
+      map.addLayer({
+        id: "onsen-labels",
+        type: "symbol",
+        source: "onsen",
+        minzoom: 11,
+        layout: {
+          "text-field": ["get", "shortName"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 14, 12.5, 16, 13.5],
+          "text-anchor": "top",
+          "text-offset": [0, 0.8],
+          "text-max-width": 9,
+          "text-allow-overlap": false,
+          "text-optional": true,
+          "symbol-sort-key": ["case", ["get", "kakenagashi"], 0, 1]
+        },
+        paint: {
+          "text-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false], "#b02a1e",
+            "#261e1a"
+          ],
+          "text-halo-color": "rgba(255, 255, 255, 0.96)",
+          "text-halo-width": 1.8
+        }
+      });
+    }
+  } catch (e) {
+    return;
   }
   applySelectedFeatureState(selectedItemId);
   if (pendingFitPts && !hasFittedOnce) {
@@ -1215,6 +1208,18 @@ function ensureOnsenLayers() {
   } else if (pendingFitPts) {
     fitPoints(pendingFitPts, false);
     pendingFitPts = null;
+  }
+}
+
+function onStyleLoaded() {
+  mapReady = true;
+  selectedFeatureId = null;
+  localizeMapLabels(map);
+  ensureOnsenLayers();
+  renderUserLocMarker();
+  if (shouldReopenPopup && selectedItemId != null && itemById[String(selectedItemId)]) {
+    shouldReopenPopup = false;
+    openItemPopup(itemById[String(selectedItemId)]);
   }
 }
 
@@ -1229,18 +1234,24 @@ if (hasMapLibre) {
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-    map.on("style.load", () => {
-      mapStyleReady = true;
-      selectedFeatureId = null;
-      if (state.mapStyle !== "gsi") {
+    map.on("style.load", onStyleLoaded);
+    map.on("load", onStyleLoaded);
+
+    map.on("idle", () => {
+      if (!mapReady) return;
+      if (!map.getSource("onsen") || !map.getLayer("onsen-circles") || !map.getLayer("onsen-labels")) {
         localizeMapLabels(map);
+        ensureOnsenLayers();
+        renderUserLocMarker();
+        if (shouldReopenPopup && selectedItemId != null && itemById[String(selectedItemId)]) {
+          shouldReopenPopup = false;
+          openItemPopup(itemById[String(selectedItemId)]);
+        }
       }
-      ensureOnsenLayers();
-      renderUserLocMarker();
     });
 
     map.on("mousemove", e => {
-      if (!mapStyleReady) return;
+      if (!mapReady) return;
       const layers = ["onsen-circles", "onsen-labels"].filter(id => map.getLayer(id));
       if (!layers.length) return;
       const feats = map.queryRenderedFeatures(e.point, { layers });
@@ -1248,7 +1259,7 @@ if (hasMapLibre) {
     });
 
     map.on("click", e => {
-      if (!mapStyleReady) return;
+      if (!mapReady) return;
       const layers = ["onsen-circles", "onsen-labels"].filter(id => map.getLayer(id));
       if (!layers.length) return;
       const feats = map.queryRenderedFeatures(e.point, { layers });
@@ -1263,7 +1274,7 @@ if (hasMapLibre) {
     });
 
     map.on("error", () => {
-      if (!mapStyleReady) {
+      if (!mapReady) {
         showMapFallback("地図データの読み込みに失敗しました。通信状況をご確認ください。");
       }
     });
@@ -1430,7 +1441,7 @@ function refreshCitySelect() {
   }
 }
 
-function updateMapMarkers(filtered, visitedSet) {
+function updateMapMarkers(filtered, visitedSet, shouldFit = true) {
   itemById = {};
   featureIdByItemId = {};
   const features = [];
@@ -1478,15 +1489,15 @@ function updateMapMarkers(filtered, visitedSet) {
 
   if (!hasMapLibre || !map) return;
 
-  if (mapStyleReady && map.getSource("onsen")) {
+  if (mapReady && map.getSource("onsen")) {
     selectedFeatureId = null;
     map.getSource("onsen").setData(pendingGeoJson);
     applySelectedFeatureState(selectedItemId);
-    if (pts.length > 0) {
+    if (shouldFit && pts.length > 0) {
       fitPoints(pts, !hasFittedOnce);
       hasFittedOnce = true;
     }
-  } else {
+  } else if (shouldFit) {
     pendingFitPts = pts.length > 0 ? pts : null;
   }
 }
@@ -1519,7 +1530,7 @@ window.toggleVisited = function(vKey) {
     showToast("訪問済みに記録しました！");
   }
   saveVisited(set);
-  render();
+  render(false);
 };
 
 window.deleteCustom = function(id) {
@@ -1531,7 +1542,7 @@ window.deleteCustom = function(id) {
   const vKey = target ? visitKey(target) : String(id);
   if (v.delete(vKey)) saveVisited(v);
   showToast("仮メモを削除しました");
-  render();
+  render(false);
 };
 
 function setView(v) {
@@ -1546,7 +1557,7 @@ function setView(v) {
   updateBackMapBtn();
 }
 
-function render() {
+function render(shouldFit = true) {
   const all = getAllItems();
   const custom = loadCustom();
   const visitedSet = loadVisited();
@@ -1622,7 +1633,7 @@ function render() {
   if (state.q) activeParts.push(`検索：「${state.q}」`);
   document.getElementById("activeFilterText").textContent = activeParts.join(" ／ ");
 
-  updateMapMarkers(filtered, visitedSet);
+  updateMapMarkers(filtered, visitedSet, shouldFit);
 
   const grid = document.getElementById("cardGrid");
   if (filtered.length === 0) {
@@ -1699,9 +1710,10 @@ document.querySelectorAll(".style-btn").forEach(btn => {
     state.mapStyle = nextStyle;
     document.querySelectorAll(".style-btn").forEach(b => b.classList.toggle("active", b.dataset.style === nextStyle));
     if (hasMapLibre && map) {
-      mapStyleReady = false;
+      shouldReopenPopup = Boolean(activePopup && selectedItemId);
+      mapReady = false;
       pendingFitPts = null;
-      map.setStyle(MAP_STYLES[nextStyle]);
+      map.setStyle(MAP_STYLES[nextStyle], { diff: false });
     }
   });
 });
@@ -1829,7 +1841,7 @@ document.getElementById("btnSaveCustom").addEventListener("click", () => {
   document.getElementById("mNote").value = "";
   backdrop.classList.remove("open");
   showToast(`「${name}」を仮メモに追加しました`);
-  render();
+  render(false);
 });
 
 document.getElementById("btnCopyCustom").addEventListener("click", () => {
@@ -1855,7 +1867,12 @@ function updateBackMapBtn() {
   btnBackMap.classList.toggle("visible", rect.bottom < 40);
 }
 window.addEventListener("scroll", updateBackMapBtn, { passive: true });
-window.addEventListener("resize", updateBackMapBtn);
+window.addEventListener("resize", () => {
+  updateBackMapBtn();
+  if (hasMapLibre && map && state.view !== "list") {
+    map.resize();
+  }
+});
 btnBackMap.addEventListener("click", () => {
   document.getElementById("mapPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 });
